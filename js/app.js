@@ -71,7 +71,11 @@ function readState() {
   // 一律備好 MAX_RIGS 支，畫面只用前 rigCount 支；舊設定只存了 2 支，其餘補預設值
   const defaults = [...DEFAULT_RIGS, ...EXTRA_RIGS].slice(0, MAX_RIGS);
   const savedRigs = Array.isArray(saved.rigs) ? saved.rigs : [];
-  const rigs = defaults.map((d, i) => ({ ...structuredClone(d), ...savedRigs[i], id: d.id }));
+  const rigs = defaults.map((d, i) => {
+    const r = { ...structuredClone(d), ...savedRigs[i], id: d.id };
+    r.lockedCenter = toCenter(r.lockedCenter);
+    return r;
+  });
   return {
     base: saved.base || preset.base,
     layers,
@@ -87,12 +91,19 @@ function readState() {
     horizon: saved.horizon || structuredClone(DEFAULT_HORIZON),
     targetName: saved.targetName || "Prospector",
     locked: !!saved.locked,
-    frameCenter: saved.frameCenter || [DEFAULT_VIEW.ra, DEFAULT_VIEW.dec],
+    frameCenter: toCenter(saved.frameCenter) || [DEFAULT_VIEW.ra, DEFAULT_VIEW.dec],
     view: saved.view || { ...DEFAULT_VIEW },
     signalRig: saved.signalRig || "A",
     prospectRig: saved.prospectRig || "A",
     redMode: !!saved.redMode,
   };
+}
+
+// 中心座標一律存成一般陣列 [ra, dec]。Aladin 的 getRaDec() 回傳 Float64Array，直接存進 localStorage
+// 會變成 {"0":…,"1":…}，下次開啟無法解構而啟動失敗（rigCenter … is not iterable）；舊的壞設定也在這裡修好
+function toCenter(c) {
+  const ra = Number(c?.[0]), dec = Number(c?.[1]);
+  return Number.isFinite(ra) && Number.isFinite(dec) ? [ra, dec] : null;
 }
 
 const state = readState();
@@ -349,7 +360,7 @@ async function main() {
   wireMisc();
 
   if (state.locked) $("#lock-frame").checked = true;
-  else state.frameCenter = aladin.getRaDec();
+  else state.frameCenter = toCenter(aladin.getRaDec()) || state.frameCenter;
   drawFrames();
   updateCenterBox();
   refreshHeavy();
@@ -960,7 +971,7 @@ function goTo(ra, dec, fov) {
 
 function onViewChange() {
   if (!state.locked) {
-    state.frameCenter = aladin.getRaDec();
+    state.frameCenter = toCenter(aladin.getRaDec()) || state.frameCenter;
     drawFrames();
     updateCenterBox();
   }
